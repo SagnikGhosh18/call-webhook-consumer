@@ -30,3 +30,14 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+
+  tests:
+    build:
+      context: .
+      target: test
+    profiles: ["test"]  # not started by plain `docker compose up`
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
