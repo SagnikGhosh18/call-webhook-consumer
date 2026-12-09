@@ -62,13 +62,11 @@ Current state = the max event under a total order:
 2. then `occurred_at` (tie-break between the two terminal states)
 3. then `event_id` (final deterministic tie-break)
 
-```sql
-SELECT status, occurred_at FROM call_events
-WHERE call_id = $1
-ORDER BY CASE status WHEN 'initiated' THEN 0 WHEN 'ringing' THEN 1
-                     WHEN 'in-progress' THEN 2 ELSE 3 END DESC,
-         occurred_at DESC, event_id DESC
-LIMIT 1;
+Computed in the API from the call's events (one indexed query). Python compares `event_id` by code point, so the result
+doesn't depend on the database collation:
+
+```python
+current = max(rows, key=lambda r: (RANK[r["status"]], r["occurred_at"], r["event_id"]))
 ```
 
 Why this is correct: max over a total order is commutative and idempotent. Any arrival order, with any number of
@@ -89,7 +87,7 @@ Edge cases:
 | Method | Path | Response |
 |---|---|---|
 | POST | `/webhooks/call-status` | 200 `{"duplicate": false}` or `{"duplicate": true}`; 422 on invalid payload |
-| GET | `/calls/{call_id}` | 200 `{call_id, status, last_event_at, status_history: {status: first_seen_at}}`; 404 if unknown |
+| GET | `/calls/{call_id}` | 200 `{call_id, status, status_at, status_history: {status: first_seen_at}}`; 404 if unknown |
 | GET | `/calls/{call_id}/events` | 200 list of raw events, by `occurred_at` |
 | GET | `/health` | 200 `{"ok": true}` (checks DB with `SELECT 1`) |
 

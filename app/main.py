@@ -5,12 +5,15 @@ from pathlib import Path
 from typing import Literal
 
 import asyncpg
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import AwareDatetime, BaseModel, Field
 
 SCHEMA = (Path(__file__).resolve().parent.parent / "schema.sql").read_text()
 
 Status = Literal["initiated", "ringing", "in-progress", "completed", "failed"]
+
+# Lifecycle position. completed/failed are both terminal, so they share the top rank.
+RANK = {"initiated": 0, "ringing": 1, "in-progress": 2, "completed": 3, "failed": 3}
 
 
 class CallEvent(BaseModel):
@@ -53,6 +56,44 @@ async def ingest(event: CallEvent) -> dict:
     )
     # Duplicates are 200, not 409: providers retry non-2xx responses.
     return {"duplicate": inserted is None}
+
+
+async def _events(call_id: str) -> list[asyncpg.Record]:
+    rows = await app.state.pool.fetch(
+        """
+        SELECT event_id, status, occurred_at, received_at, metadata
+        FROM call_events WHERE call_id = $1
+        ORDER BY occurred_at, event_id
+        """,
+        call_id,
+    )
+    if not rows:
+        raise HTTPException(404, f"unknown call_id {call_id!r}")
+    return rows
+
+
+@app.get("/calls/{call_id}")
+async def get_call(call_id: str) -> dict:
+    rows = await _events(call_id)
+    # Current state = max over a total order: lifecycle rank, then provider timestamp,
+    # then event_id. max() is order-independent and ignores duplicates, so any arrival
+    # order converges. Timestamps alone are not trusted (clock skew, second-level ties);
+    # they only break the completed-vs-failed tie.
+    current = max(rows, key=lambda r: (RANK[r["status"]], r["occurred_at"], r["event_id"]))
+    history: dict = {}
+    for r in rows:  # rows are in occurred_at order, so the first one per status wins
+        history.setdefault(r["status"], r["occurred_at"])
+    return {
+        "call_id": call_id,
+        "status": current["status"],
+        "status_at": current["occurred_at"],
+        "status_history": history,
+    }
+
+
+@app.get("/calls/{call_id}/events")
+async def get_call_events(call_id: str) -> list[dict]:
+    return [dict(r) for r in await _events(call_id)]
 
 
 @app.get("/health")
