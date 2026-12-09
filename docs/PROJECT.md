@@ -96,11 +96,11 @@ Validation (Pydantic): `status` is a `Literal` of the five statuses, `timestamp`
 ## Layout
 
 ```
-schema.sql             # mounted into /docker-entrypoint-initdb.d (no migration tooling)
+schema.sql             # applied by the API at startup (idempotent, no migration tooling)
 app/main.py            # FastAPI app, asyncpg pool, inline SQL
 tests/test_events.py   # pytest against real Postgres
 Dockerfile
-docker-compose.yml     # postgres (with healthcheck) + api (depends_on: service_healthy)
+docker-compose.yml     # postgres (tmpfs, healthcheck) + api (depends_on: service_healthy); no volumes
 requirements.txt
 README.md
 ```
