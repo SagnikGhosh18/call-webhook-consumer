@@ -65,7 +65,8 @@ the event that is greatest by **(rank, provider timestamp, event_id)**.
 ### Other choices
 
 - Raw SQL, no ORM: the atomic `ON CONFLICT` statement is the core of the design, and it should be visible.
-- `schema.sql` is applied by the API at startup (it's idempotent). Alembic would be overkill for one table.
+- `schema.sql` is baked into the Postgres image and run by its init step, so every fresh database (data is on tmpfs,
+  no volumes) starts with the table. Alembic would be overkill for one table.
 - Timestamps must include a timezone (`AwareDatetime`), and unknown statuses return 422.
 
 ## One thing I'd do with more time
@@ -88,6 +89,6 @@ because the current design is already correct under concurrency.
   partitioned by `call_id`.
 - No retention policy for the event log, and no metrics. There's also no alert for calls that reached a terminal state
   with earlier states missing.
-- The schema is applied at startup by a single API process. Use a migration step before running multiple replicas.
+- No migrations: schema changes mean rebuilding the db image. Fine with no persistent data; add Alembic once data persists.
 
 Design notes: [`docs/PROJECT.md`](docs/PROJECT.md).

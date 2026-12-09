@@ -96,7 +96,7 @@ Validation (Pydantic): `status` is a `Literal` of the five statuses, `timestamp`
 ## Layout
 
 ```
-schema.sql             # applied by the API at startup (idempotent, no migration tooling)
+schema.sql             # baked into the Postgres image, run by its init step (no migration tooling)
 app/main.py            # FastAPI app, asyncpg pool, inline SQL
 tests/test_events.py   # pytest against real Postgres
 Dockerfile

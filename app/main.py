@@ -1,14 +1,11 @@
 import json
 import os
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Literal
 
 import asyncpg
 from fastapi import FastAPI, HTTPException
 from pydantic import AwareDatetime, BaseModel, Field
-
-SCHEMA = (Path(__file__).resolve().parent.parent / "schema.sql").read_text()
 
 Status = Literal["initiated", "ringing", "in-progress", "completed", "failed"]
 
@@ -31,9 +28,6 @@ async def _init_conn(conn: asyncpg.Connection) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.pool = await asyncpg.create_pool(os.environ["DATABASE_URL"], init=_init_conn)
-    # ponytail: schema applied at startup, idempotent via IF NOT EXISTS. Single API process only;
-    # move to a migration step if running several replicas.
-    await app.state.pool.execute(SCHEMA)
     yield
     await app.state.pool.close()
 

@@ -1,6 +1,8 @@
 services:
   db:
-    image: postgres:17-alpine
+    build:
+      context: .
+      target: db
     environment:
       POSTGRES_USER: bolna
       POSTGRES_PASSWORD: bolna
@@ -9,7 +11,8 @@ services:
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U bolna -d bolna"]
+      # TCP, not the unix socket: during init Postgres runs a socket-only temp server that would pass a socket check.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bolna -d bolna"]
       interval: 2s
       timeout: 3s
       retries: 15
